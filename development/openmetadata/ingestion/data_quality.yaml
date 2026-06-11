@@ -1,0 +1,40 @@
+# Data quality test suite for cdc_db.users.
+# Tests encode the CDC freshness + identity invariants for the streaming pipeline.
+source:
+  type: TestSuite
+  serviceName: "${ICEBERG_CATALOG_NAME}.${ICEBERG_GCP_PROJECT_ID}.${ICEBERG_DATABASE_NAME}.${ICEBERG_TABLE_NAME}.testSuite"
+  sourceConfig:
+    config:
+      type: TestSuite
+      entityFullyQualifiedName: "${ICEBERG_CATALOG_NAME}.${ICEBERG_GCP_PROJECT_ID}.${ICEBERG_DATABASE_NAME}.${ICEBERG_TABLE_NAME}"
+
+processor:
+  type: orm-test-runner
+  config:
+    testCases:
+      - name: users_row_count_positive
+        testDefinitionName: tableRowCountToBeBetween
+        parameterValues:
+          - name: minValue
+            value: "1"
+
+      - name: users_id_not_null
+        testDefinitionName: columnValuesToBeNotNull
+        columnName: id
+
+      - name: users_id_unique
+        testDefinitionName: columnValuesToBeUnique
+        columnName: id
+
+
+sink:
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: "${OM_HOST}"
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: "${OM_JWT_TOKEN}"

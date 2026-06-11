@@ -1,0 +1,135 @@
+# OpenMetadata local stack for the Iceberg BigLake CDC POC.
+#
+# Lightweight variant: Postgres instead of MySQL, OpenSearch instead of
+# Elasticsearch, single-node with security disabled. Total RAM ~2.5GB.
+#
+# Usage:
+#   make om-up      # start
+#   make om-down    # stop
+#   http://localhost:8585  (admin / admin)
+#
+# The stack is intentionally separate from the root docker-compose.yml
+# (Pub/Sub emulator) but joins the same bridge network `cdc-net` so
+# lineage/ingestion workers can reach the emulator by DNS name.
+
+networks:
+  cdc-net:
+    name: cdc-net
+    driver: bridge
+
+volumes:
+  om-postgres-data:
+  om-opensearch-data:
+
+services:
+  om-postgres:
+    image: postgres:15
+    container_name: om-postgres
+    environment:
+      POSTGRES_USER: openmetadata_user
+      POSTGRES_PASSWORD: openmetadata_password
+      POSTGRES_DB: openmetadata_db
+    volumes:
+      - om-postgres-data:/var/lib/postgresql/data
+    networks: [cdc-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openmetadata_user -d openmetadata_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  om-opensearch:
+    image: opensearchproject/opensearch:3.4.0
+    container_name: om-opensearch
+    environment:
+      - discovery.type=single-node
+      - plugins.security.disabled=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - bootstrap.memory_lock=true
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=OpenMetadata_password123!!!
+      - indices.query.bool.max_clause_count=4096
+      - OPENSEARCH_JAVA_OPTS=-Xms1024m -Xmx1024m
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    volumes:
+      - om-opensearch-data:/usr/share/opensearch/data
+    ports:
+      - "9200:9200"
+    networks: [cdc-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  om-server:
+    image: docker.getcollate.io/openmetadata/server:1.12.4
+    container_name: om-server
+    depends_on:
+      om-postgres:
+        condition: service_healthy
+      om-opensearch:
+        condition: service_healthy
+    environment:
+      # --- DB: Postgres ---
+      DB_DRIVER_CLASS: org.postgresql.Driver
+      DB_SCHEME: postgresql
+      DB_USE_SSL: "false"
+      DB_PARAMS: allowPublicKeyRetrieval=true&sslmode=disable
+      DB_USER: openmetadata_user
+      DB_USER_PASSWORD: openmetadata_password
+      DB_HOST: om-postgres
+      DB_PORT: "5432"
+      OM_DATABASE: openmetadata_db
+
+      # --- Search: OpenSearch ---
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: om-opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+      SEARCH_TYPE_MAPPING_FILE: /etc/openmetadata/elasticsearch/indexMapping.json
+
+      # --- Auth: basic, default admin ---
+      AUTHENTICATION_PROVIDER: basic
+      AUTHENTICATION_ENABLE_SELF_SIGNUP: "true"
+      AUTHORIZER_CLASS_NAME: org.openmetadata.service.security.DefaultAuthorizer
+      AUTHORIZER_REQUEST_FILTER: org.openmetadata.service.security.JwtFilter
+      AUTHORIZER_ADMIN_PRINCIPALS: "[admin]"
+      AUTHORIZER_PRINCIPAL_DOMAIN: openmetadata.local
+
+      # --- Pipeline / Airflow service URL (runs in om-ingestion container) ---
+      PIPELINE_SERVICE_CLIENT_ENDPOINT: http://om-ingestion:8080
+      SERVER_HOST_API_URL: http://om-server:8585/api
+    ports:
+      - "8585:8585"
+      - "8586:8586"
+    networks: [cdc-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8586/healthcheck || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  om-ingestion:
+    image: docker.getcollate.io/openmetadata/ingestion:1.12.4
+    container_name: om-ingestion
+    depends_on:
+      om-server:
+        condition: service_started
+    environment:
+      AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+      AIRFLOW_HOME: /opt/airflow
+      # So the Iceberg ingestion workflow can authenticate to BigLake
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/om/gcp-sa.json
+    entrypoint: ["/bin/bash", "-lc", "sleep infinity"]
+    volumes:
+      # Point GCP_SA_KEY_PATH at your service-account JSON, or drop the file at
+      # development/openmetadata/gcp-sa.json (gitignored). See README.md.
+      - ${GCP_SA_KEY_PATH:-./gcp-sa.json}:/opt/om/gcp-sa.json:ro
+      - ./ingestion:/opt/om/workflows:ro
+      - ./lineage:/opt/om/lineage:ro
+      - ./bootstrap:/opt/om/bootstrap:ro
+    networks: [cdc-net]

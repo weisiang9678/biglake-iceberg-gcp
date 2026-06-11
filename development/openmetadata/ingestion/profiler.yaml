@@ -1,0 +1,38 @@
+# Column profiler workflow for cdc_db.users via BigQuery.
+source:
+  type: bigquery
+  serviceName: "${ICEBERG_CATALOG_NAME}"
+  serviceConnection:
+    config:
+      type: BigQuery
+      credentials:
+        gcpConfig:
+          path: "${GOOGLE_APPLICATION_CREDENTIALS}"
+      usageLocation: asia-southeast1
+  sourceConfig:
+    config:
+      type: Profiler
+      profileSampleType: PERCENTAGE
+      profileSample: 50
+      schemaFilterPattern:
+        includes:
+          - "${ICEBERG_DATABASE_NAME}"
+      tableFilterPattern:
+        includes:
+          - "${ICEBERG_TABLE_NAME}"
+
+processor:
+  type: orm-profiler
+  config: {}
+
+sink:
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: "${OM_HOST}"
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: "${OM_JWT_TOKEN}"

@@ -1,0 +1,9 @@
+[tool.polylith]
+namespace = "cdc_pipeline"
+top_namespace = "cdc_pipeline"
+
+[tool.polylith.structure]
+theme = "tdd"
+
+[tool.polylith.test]
+enabled = true

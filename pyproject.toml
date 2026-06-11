@@ -1,0 +1,108 @@
+[build-system]
+requires = ["hatchling", "hatch-polylith-bricks"]
+build-backend = "hatchling.build"
+
+[project]
+name = "iceberg-biglake"
+version = "0.1.0"
+description = "Real-time CDC pipeline from PostgreSQL to Iceberg Lakehouse on GCP"
+readme = "README.md"
+requires-python = "~=3.12.0"
+authors = []
+dependencies = [
+    "pyspark>=3.5.0,<4.0",
+    "google-cloud-pubsub>=2.23.0",
+    "pydantic-settings>=2.12.0",
+    "duckdb>=1.5.1",
+    "google-auth>=2.49.1",
+    "pyiceberg[gcsfs]>=0.11.1",
+    "pyarrow>=23.0.1",
+    "numpy>=2.4.4",
+    "pandas>=3.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "polylith-cli>=1.40.0",
+    "pre-commit>=4.5.0",
+    "pyright>=1.1.407",
+    "ruff>=0.14.0",
+]
+test = [
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "pytest-env>=1.2.0",
+    "pytest-mock>=3.15.1",
+]
+release = [
+    "pulumi>=3.213.0",
+    "pulumi-gcp>=9.6.0",
+]
+
+[tool.coverage.run]
+omit = ["*/__init__.py"]
+
+[tool.hatch.build]
+dev-mode-dirs = ["components", "bases", "development", "."]
+
+[tool.hatch.build.hooks.polylith-bricks]
+enabled = true
+
+[tool.hatch.build.targets.wheel]
+packages = []
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.polylith.bricks]
+"bases/cdc_pipeline/csv_bulk_loader" = "cdc_pipeline/csv_bulk_loader"
+"bases/cdc_pipeline/spark_job" = "cdc_pipeline/spark_job"
+"components/cdc_pipeline/cdc_parser" = "cdc_pipeline/cdc_parser"
+"components/cdc_pipeline/iceberg_writer" = "cdc_pipeline/iceberg_writer"
+"components/cdc_pipeline/pubsub_reader" = "cdc_pipeline/pubsub_reader"
+"components/cdc_pipeline/settings" = "cdc_pipeline/settings"
+"components/cdc_pipeline/pubsub_settings" = "cdc_pipeline/pubsub_settings"
+"components/cdc_pipeline/spark_session" = "cdc_pipeline/spark_session"
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+include = ["bases", "components", "development", "projects"]
+
+[tool.pytest.ini_options]
+addopts = "--tb=short -v"
+testpaths = ["test"]
+required_plugins = ["pytest-cov", "pytest-env"]
+env = [
+    "PUBSUB_PROJECT_ID=local-project",
+    "PUBSUB_TOPIC_ID=cdc-events",
+    "PUBSUB_SUBSCRIPTION_ID=cdc-events-sub",
+    "ICEBERG_GCP_PROJECT_ID=test-project",
+    "ICEBERG_CATALOG_NAME=test_catalog",
+    "ICEBERG_WAREHOUSE=gs://test-bucket/warehouse",
+    "ICEBERG_DATABASE_NAME=test_db",
+    "ICEBERG_TABLE_NAME=users",
+]
+markers = [
+    "integration: marks tests requiring Docker services (deselect with '-m \"not integration\"')",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+ignore = ["W605", "E501"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.uv]
+default-groups = "all"
+
+[tool.uv.workspace]
+members = ["projects/*"]

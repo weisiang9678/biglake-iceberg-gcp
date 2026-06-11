@@ -1,0 +1,31 @@
+{
+  "glossary": {
+    "name": "cdc-core",
+    "displayName": "CDC Core",
+    "description": "Core business glossary for the CDC lakehouse POC.",
+    "owner": {
+      "name": "admin",
+      "type": "user"
+    }
+  },
+  "terms": [
+    {
+      "name": "UserIdentity",
+      "description": "Fields that uniquely identify a user (id, email)."
+    },
+    {
+      "name": "ContactInfo",
+      "description": "Personally identifiable contact fields (name, email)."
+    }
+  ],
+  "piiTags": [
+    {
+      "column": "your_iceberg_lakehouse.cdc_db.users.email",
+      "tag": "PII.Sensitive"
+    },
+    {
+      "column": "your_iceberg_lakehouse.cdc_db.users.name",
+      "tag": "PII.Sensitive"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling", "hatch-polylith-bricks"]
+build-backend = "hatchling.build"
+
+[project]
+name = "spark_job"
+version = "0.1.0"
+description = "Local PySpark Structured Streaming job for development"
+requires-python = "~=3.12.0"
+dependencies = [
+    "pyspark>=3.5.0,<4.0",
+    "google-cloud-pubsub>=2.23.0",
+    "pydantic-settings>=2.12.0",
+]
+
+[tool.polylith.bricks]
+"../../bases/cdc_pipeline/spark_job" = "cdc_pipeline/spark_job"
+"../../components/cdc_pipeline/cdc_parser" = "cdc_pipeline/cdc_parser"
+"../../components/cdc_pipeline/iceberg_writer" = "cdc_pipeline/iceberg_writer"
+"../../components/cdc_pipeline/pubsub_reader" = "cdc_pipeline/pubsub_reader"
+"../../components/cdc_pipeline/pubsub_settings" = "cdc_pipeline/pubsub_settings"
+"../../components/cdc_pipeline/settings" = "cdc_pipeline/settings"
+"../../components/cdc_pipeline/spark_session" = "cdc_pipeline/spark_session"

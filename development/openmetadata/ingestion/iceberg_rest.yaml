@@ -1,0 +1,48 @@
+# OpenMetadata metadata ingestion for the Iceberg lakehouse.
+#
+# NOTE: OM 1.5's native Iceberg REST connector has two blockers for BigLake:
+#   1. Auth supports only static bearer / OAuth2 client_credentials (no GCP SA flow)
+#   2. fileSystem config supports only AWS/Azure (no GCS)
+#
+# We use the BigQuery connector instead — your Iceberg tables are already
+# dual-registered in BigQuery via the `bq://` warehouse, so OM sees them
+# as first-class BQ datasets/tables with full schema + partition info.
+#
+# Required env vars (make om-ingest sources .env.local):
+#   ICEBERG_CATALOG_NAME         (becomes the OM database service name)
+#   ICEBERG_GCP_PROJECT_ID
+#   ICEBERG_DATABASE_NAME
+#   GOOGLE_APPLICATION_CREDENTIALS=/opt/om/gcp-sa.json
+#   OM_HOST, OM_JWT_TOKEN
+
+source:
+  type: bigquery
+  serviceName: "${ICEBERG_CATALOG_NAME}"
+  serviceConnection:
+    config:
+      type: BigQuery
+      credentials:
+        gcpConfig:
+          path: "${GOOGLE_APPLICATION_CREDENTIALS}"
+      usageLocation: asia-southeast1
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      markDeletedTables: true
+      includeTables: true
+      includeViews: false
+      schemaFilterPattern:
+        includes:
+          - "${ICEBERG_DATABASE_NAME}"
+
+sink:
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: "${OM_HOST}"
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: "${OM_JWT_TOKEN}"

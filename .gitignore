@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+# Secrets / credentials — never commit
+.env
+.env.*
+!.env.example
+*-sa.json
+gcp-sa.json
+*service-account*.json
+*-credentials.json
+credentials/
+
+development/data/
+
+# Local Claude Code tooling (kept private)
+.claude/

@@ -1,0 +1,50 @@
+services:
+  pubsub-emulator:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
+    ports:
+      - "8085:8085"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8085"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  pubsub-init:
+    image: python:3.12-slim
+    depends_on:
+      pubsub-emulator:
+        condition: service_healthy
+    environment:
+      PUBSUB_EMULATOR_HOST: "pubsub-emulator:8085"
+      PUBSUB_PROJECT_ID: "local-project"
+      PUBSUB_TOPIC_ID: "cdc-events"
+      PUBSUB_SUBSCRIPTION_ID: "cdc-events-sub"
+    volumes:
+      - ./development:/app/development
+    working_dir: /app
+    command: >
+      bash -c "
+        pip install --quiet google-cloud-pubsub &&
+        python development/pubsub_init.py
+      "
+    restart: "no"
+
+  # Uncomment to run PySpark inside Docker instead of locally
+  # spark-app:
+  #   image: bitnami/spark:3.5
+  #   depends_on:
+  #     pubsub-init:
+  #       condition: service_completed_successfully
+  #   environment:
+  #     PUBSUB_EMULATOR_HOST: "pubsub-emulator:8085"
+  #     PUBSUB_PROJECT_ID: "local-project"
+  #     PUBSUB_TOPIC_ID: "cdc-events"
+  #     PUBSUB_SUBSCRIPTION_ID: "cdc-events-sub"
+  #   volumes:
+  #     - .:/app
+  #   working_dir: /app
+  #   command: >
+  #     spark-submit --master local[*]
+  #     projects/local_streaming/main.py
